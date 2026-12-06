@@ -2505,6 +2505,7 @@ const shipNPCs = [
   { kind: 'decor', ship: true, name: 'Deckhand Pip', map: 'ship', x: 34 * TS + 8, y: 10 * TS + 12, dir: 'left', fa: Math.PI, sheet: makeSheet({ skin: '#f1c27d', hair: '#a83232', hairStyle: 'short', shirt: '#4a6a8a', pants: '#3a3020' }), animT: 0, bubble: null, lines: ['*scrub scrub*', 'Seen a whale once!', 'Captain\'s a fair man. Mostly.', 'First voyage? You look green.'] },
 ];
 var voyage = null;
+fences.push({ kind: 'fence', neutral: true, night: true, name: 'Salty Jenny', map: 'town', x: 690 * TS + 8, y: 93 * TS + 12, dir: 'up', fa: -Math.PI / 2, sheet: makeSheet({ skin: '#e0ac69', hair: '#a83232', hairStyle: 'long', hat: 'cap', hatC: '#1e2a3a', shirt: '#2a4a5a', pants: '#22262e', dress: true, patch: true }), animT: 0, bubble: null, chatT: 6 });
 const FAIR = { x: 107, y: 41, balloon: { x: 109, y: 43 }, tent: { x: 114, y: 42 } };
 fences.push({ kind: 'balloon', name: 'Captain Puff', map: 'town', x: 111 * TS + 8, y: 45 * TS + 12, dir: 'left', fa: Math.PI, sheet: makeSheet({ skin: '#f1c27d', hair: '#d9d9d9', hairStyle: 'short', hat: 'cap', hatC: '#a83232', shirt: '#e8c45a', pants: '#3a2a1a', beard: true }), animT: 0, bubble: null, chatT: 3 });
 fences.push({ kind: 'fortune', name: 'Madame Zara', map: 'town', x: 114 * TS + 8, y: 44 * TS + 12, dir: 'down', fa: Math.PI / 2, sheet: makeSheet({ skin: '#c68642', hair: '#111111', hairStyle: 'long', hat: 'hood', hatC: '#6a2a7a', shirt: '#8a3a9a', pants: '#3a1a3a', dress: true }), animT: 0, bubble: null, chatT: 5 });
@@ -2632,7 +2633,7 @@ state = 'title';
 const MSG_TIME = 10; // seconds an announcement stays on screen
 var msgLog = [], pauseView = null, histScroll = 0; // var: msg() can run before this line during start-up
 function msg(text, color = '#ffffff') {
-  msgs.push({ text, color, t: MSG_TIME }); if (msgs.length > 5) msgs.shift();
+  msgs.push({ text, color, t: MSG_TIME }); if (msgs.length > 3) msgs.shift(); // the rest are in the message history (N in the pause menu)
   try { const d = dayInfo(); msgLog.push({ text, color, when: `${d.weekday.slice(0, 3)} ${d.name}` }); if (msgLog.length > 150) msgLog.shift(); } catch (e) { /* too early in start-up to log */ }
 }
 const DOG_NOISE = /^(\*|woof|grr|arf|bark)/i;
@@ -4146,7 +4147,8 @@ function closetFound(r) {
   say(r, pick(['AHH! There\'s someone in the wardrobe!', 'Found you, thief!', 'A ROBBER! In with the coats!']), 2.5); r.sawYou = true; raiseAlarm(h, true);
 }
 function openFence(f) {
-  if (f.neutral) { if (wanted) { say(f, 'Not with the City Watch on your tail, love.'); SFX.deny(); return; } state = 'menu'; menu = { fence: f, items: [] }; say(f, pick(['Silk Sal buys anything. What\'ve you got?', 'Big town, Mudford, I don\'t care where it\'s from.', 'Quick now, the Watch walks by here.'])); return; }
+  if (f.night && !isNight()) { say(f, pick(['Not in daylight, love. After dark.', 'Come back when the lamps are lit.', 'I sell fish by day. Ask me again tonight.']), 2.2); SFX.deny(); return; }
+  if (f.neutral) { if (wanted) { say(f, 'Not with the City Watch on your tail, love.'); SFX.deny(); return; } state = 'menu'; menu = { fence: f, items: [] }; say(f, f.night ? pick(['Salty Jenny buys what the Watch is looking for. Quick now.', 'Harbour prices, no questions.', 'Show me before the patrol comes round.']) : pick(['Silk Sal buys anything. What\'ve you got?', 'Big town, Mudford, I don\'t care where it\'s from.', 'Quick now, the Watch walks by here.'])); return; }
   if (f.rats && !exiled) { say(f, 'We don\'t deal with sewer rats from the big town. Get out.'); SFX.deny(); return; }
   if (exiled && !f.rats) { say(f, 'You\'re out of the crew. I don\'t deal with you.'); SFX.deny(); return; }
   if (wanted) { say(f, 'Lose the Watch first, then we talk.'); SFX.deny(); return; }
@@ -5531,6 +5533,52 @@ function drawPortLife(m, cx, cy) {
     F(ctx, Math.round(bx) - 3, Math.round(by) - flap, 3, 1, '#f4f4f4'); F(ctx, Math.round(bx) + 1, Math.round(by) - flap, 3, 1, '#f4f4f4'); F(ctx, Math.round(bx), Math.round(by), 1, 1, '#c8c8c8'); F(ctx, Math.round(bx) - 3, Math.round(by) - flap, 1, 1, '#3a3a3a');
   }
 }
+// the journal: where you stand and what to do next
+function journalLines() {
+  const L = [], p = player, c = career, H = (h, col = '#f7d774') => L.push([h, col, true]), T0 = (t, col = '#ddd') => L.push([t, col]);
+  H('WHO YOU ARE');
+  if (isWatch()) { const w = shiftWindow(); T0(`${rankTitle()} of the Watch of ${TOWN_NAMES[c.town]}, ${c.shift} shift, ${payFor(WATCH_PAY[c.town])}g a shift. Strikes: ${c.strikes || 0}/${STRIKES_OUT}.`); T0(c.post ? `On duty: your post is ${c.post.name}.` : 'Off duty. Your next shift starts at ' + (c.shift === 'day' ? 'morning' : 'nightfall') + '.'); }
+  else if (isWorker()) T0(`${rankTitle()}, ${payFor(c.job.wage)}g a day. ${shiftWindow() ? `Today: ${c.done || 0}/${c.need || '?'} tasks (WORK marker).` : 'Off work for now.'} Strikes: ${c.strikes || 0}/${STRIKES_OUT}.`);
+  else T0(`A thief. ${typeof rankName === 'function' ? 'Rank: ' + rankName() + '. ' : ''}Knock and steal by day, pick locks by night (F), sell to fences.`);
+  H('MONEY');
+  T0(`${gold}g in your purse${bankBal ? `, ${bankBal}g in the bank` : ''}. Sack: ${p.loot.length}/${sackCap()} items worth ~${lootValue()}g (I to look inside).`);
+  H('THE WATCH', bounty >= 4 ? '#ff6b6b' : '#f7d774');
+  if (wanted) T0('WANTED right now - break line of sight and hide (hay, wardrobes, smoke bombs).', '#ff6b6b');
+  if (bounty || halfBounty) { T0(`Bounty: ${bounty}${halfBounty ? '.5' : ''} of 5 stars. Clear it: pay Jailer Grubb at the Watch House (${bounty * 60 + (halfBounty ? 30 : 0)}g), buy a forged pardon from a fence, or lie low.`); if (bounty >= 5) T0('At 5 stars, getting caught means the prison ship to Prison Island.', '#ff6b6b'); }
+  else if (!wanted) T0('No bounty. The Watch has nothing on you.');
+  H('RIGHT NOW');
+  let any = false; const add = t => { any = true; T0(t, '#cfe8ff'); };
+  if (island) add(island.phase === 'ship' ? 'Aboard the prison ship, bound for Prison Island.' : `Prison Island: ${Math.floor(Math.max(0, island.end - gameTime) / DAY_LEN)} days left. Farm work cuts it; or escape (tunnel, drain, rope, keys, laundry cart; then the supply boat or the rowboat).`);
+  if (voyage) add(`At sea on the Sea Maiden, docking at ${voyage.dock.name}.`);
+  if (fortune && !fortune.e.taken && fortune.day === dayInfo().day) add(`Madame Zara's fortune: the ${fortune.e.item.name} at the ${fortune.h.family} house (FORTUNE marker).`);
+  if (wagon && !wagon.npc) add(`Escorting a supply wagon to ${TOWN_NAMES[wagon.to]} - ${wagon.crates}/6 crates.`);
+  if (job) add(job.got ? `You have the ${job.name} - deliver it in the sewers.` : `Contract: steal the ${job.name} (JOB marker).`);
+  if (treasure) add('A treasure map: X marks the spot in the Deepwood.');
+  if (career.caseOn) add('A case: find and arrest your suspect (SUSPECT marker).');
+  if (!any) T0('Nothing pressing. Ideas: ask Madame Zara at the fair for a fortune, rob a house tonight, take the Sea Maiden, or ride the balloon.');
+  H('CLOSEST ACHIEVEMENTS');
+  const near = ACH.filter(a => !profile.unlocked.includes(a.id)).map(a => { const pr = achProgress(a); return pr ? { a, f: pr[0] / pr[1], pr } : null; }).filter(Boolean).sort((x, y) => y.f - x.f).slice(0, 3);
+  for (const { a, pr } of near) T0(`${a.name}: ${a.desc} (${pr[0]}/${pr[1]})`, '#d8c8a0');
+  return L;
+}
+function drawJournal() {
+  panel(0, 0, VW, VH, 0.94); txt('JOURNAL', VW / 2, 6, 9, '#f7d774', 'center');
+  let y = 22; const cols = Math.floor((VW - 24) / 5);
+  for (const [t, col, head] of journalLines()) { if (y > VH - 20) break; if (head) { y += 3; txt(t, 12, y, 5, col, 'left', null); y += 9; continue; } for (const l of wrap(t, cols)) { txt(l, 16, y, 4, col, 'left', null); y += 7; } }
+  txt('J / Esc: close     Tab: map     I: your sack', VW / 2, VH - 12, 5, '#aaa', 'center', null);
+}
+function drawSack() {
+  const p = player; panel(0, 0, VW, VH, 0.94); txt('YOUR SACK', VW / 2, 6, 9, '#f7d774', 'center');
+  let y = 24; txt(`${p.loot.length}/${sackCap()} items - worth ~${lootValue()}g (a fence pays ${saleValue()}g)`, VW / 2, y, 5, '#ddd', 'center', null); y += 12;
+  if (!p.loot.length) { txt('Empty. Go and fill it.', VW / 2, y, 5, '#888', 'center', null); y += 10; }
+  for (const it of p.loot) { if (y > VH - 70) break; txt(`${it.job ? '[contract] ' : ''}${it.name}`, 20, y, 5, it.job ? '#c9a0ff' : '#fff', 'left', null); txt(`${it.value}g`, VW - 20, y, 5, '#f7d774', 'right', null); y += 9; }
+  y = Math.max(y + 6, VH - 62); txt('TOOLS', 12, y, 5, '#f7d774', 'left', null); y += 9;
+  const tools = [`Lockpicks: ${p.picks}`, `Smoke bombs: ${p.smoke}`, `Meaty bones: ${p.bones || 0}`, `Skeleton keys: ${p.keys || 0}`, `Honey cakes: ${p.cakes || 0}`, `Gold rings: ${p.rings || 0}`];
+  tools.forEach((t, i) => txt(t, 16 + (i % 3) * Math.floor((VW - 32) / 3), y + Math.floor(i / 3) * 8, 4, '#ddd', 'left', null)); y += 18;
+  const owned = Object.entries({ sack: 'Big sack', boots: 'Swift boots', tongue: 'Silver tongue', picks: 'Lockpick kit', soles: 'Soft soles', cloak: 'Dark cloak', gloves: 'Velvet gloves', grip: 'Iron-grip bracers', charm: 'Lucky charm', clothes: 'Fine clothes', oil: 'Oil can' }).filter(([k]) => up[k]).map(([, n]) => n);
+  txt(owned.length ? 'Gear: ' + owned.join(', ') : 'Gear: none yet - fences and shops sell upgrades', 12, y, 4, '#bbb', 'left', null);
+  txt('I / Esc: close     J: journal', VW / 2, VH - 12, 5, '#aaa', 'center', null);
+}
 var mapPan = null;
 const mapCenter = () => Math.floor(townPos(player).x / TS);
 function drawBigMap() { // the whole valley, or the island / ship you're on
@@ -5735,6 +5783,7 @@ function render(dt) {
   if (paused && state === 'play') {
     panel(0, 0, VW, VH, 0.6); const cy = Math.max(10, VH / 2 - 76);
     txt('PAUSED', VW / 2, cy, 12, '#fff', 'center');
+    if (pauseView === 'journal' || pauseView === 'sack') { pauseView === 'journal' ? drawJournal() : drawSack(); if (fade.a > 0) F(ctx, 0, 0, VW, VH, `rgba(0,0,0,${fade.a})`); return; }
     if (pauseView === 'map') { drawBigMap(); if (fade.a > 0) F(ctx, 0, 0, VW, VH, `rgba(0,0,0,${fade.a})`); return; }
     if (pauseView === 'history') { drawHistory(); if (fade.a > 0) F(ctx, 0, 0, VW, VH, `rgba(0,0,0,${fade.a})`); return; }
     pauseUI = [['Resume', 'P', () => { paused = false; }], ['Save game', 'S', () => openSaves('save', 'play')], ['Load game', 'L', () => openSaves('load', 'play')], ['Message history', 'N', () => { pauseView = 'history'; histScroll = 0; }], ['Wardrobe', 'W', openWardrobe], [`Difficulty: ${DF().name}`, 'D', cycleDifficulty], ['Main menu', 'Q', toMainMenu]].map(([label, k, fn], i) => {
@@ -5742,7 +5791,7 @@ function render(dt) {
       txt((touchMode ? '' : `[${k}] `) + label, VW / 2, it.y + 3, 5, i === 1 && !canSave() ? '#888' : '#fff', 'center', null); return it;
     });
     if (!canSave()) txt('(save outdoors or at home, when not wanted)', VW / 2, cy + 124, 4, '#999', 'center', null);
-    drawHelp(VW / 2 - 110, cy + 134);
+    txt('Hold H for all the controls.   Tab: map   J: journal   I: your sack', VW / 2, cy + 136, 5, '#bbb', 'center', null);
   }
   if (fade.a > 0) F(ctx, 0, 0, VW, VH, `rgba(0,0,0,${fade.a})`);
 }
@@ -5900,7 +5949,8 @@ function drawHUD(di) {
   // clock + minimap
   const ppm = townPos(p), winW = Math.min(town.w, 172), wx0 = clamp(Math.floor(ppm.x / TS) - winW / 2, 0, town.w - winW);
   const ms = VW < 330 ? 0.4 : 0.64, mw = Math.round(winW * ms), mh = Math.round(town.h * ms), mx = VW - mw - 6, my = 4, mm = v => Math.floor(v * ms);
-  panel(mx - 2, my, mw + 4, 12); txt(`${di.weekday} - ${di.name}`, mx + mw / 2, my + 3, 5, isMarketDay() ? '#f7d774' : di.name === 'Night' ? '#9ab0ff' : '#ffe9a8', 'center', null);
+  const hr = (6 + di.t * 24) % 24, clock = `${String(Math.floor(hr)).padStart(2, '0')}:${String(Math.floor((hr % 1) * 4) * 15).padStart(2, '0')}`;
+  panel(mx - 2, my, mw + 4, 12); txt(`${di.weekday} ${clock} - ${di.name}`, mx + mw / 2, my + 3, 5, isMarketDay() ? '#f7d774' : di.name === 'Night' ? '#9ab0ff' : '#ffe9a8', 'center', null);
   if ((!narrow || state === 'play') && p.map === 'town') { // the minimap only shows the streets, so it stays out of the way indoors
     panel(mx - 2, my + 13, mw + 4, mh + 4); ctx.drawImage(miniCv, wx0, 0, winW, town.h, mx, my + 15, mw, mh);
     const dot = (tx0, ty, col, big) => { const tx = tx0 - wx0; if (tx < 0 || tx >= winW) return; if (big) F(ctx, mx + mm(tx) - 1, my + 15 + mm(ty) - 1, 3, 3, '#000'); F(ctx, mx + mm(tx), my + 15 + mm(ty), 1, 1, col); };
@@ -5991,7 +6041,7 @@ function drawHistory() {
   if (maxScroll) { const bh = Math.max(10, (ph - 24) * fit / rows.length), by = top + 18 + (ph - 24 - bh) * (1 - histScroll / maxScroll); F(ctx, px + pw - 4, by, 2, bh, 'rgba(255,255,255,0.35)'); }
 }
 function drawHelp(x, y) {
-  const L = [['WASD/Arrows', 'move'], ['Shift', 'sprint (stamina)'], ['C', 'sneak: slow, quiet, hide behind barrels'], ['E', 'knock / steal (hold) / pickpocket (tap in the green) / hide'], ['F', 'pick a lock (night / empty house)'], ['WASD (grabbed)', 'press the arrows in order to wriggle free'], ['Q', 'smoke bomb'], ['T', 'talk: chat, charm, gift, insult'], ['P / Esc', 'pause'], ['M', 'mute']];
+  const L = [['Tab / J / I', 'map / journal / your sack'], ['WASD/Arrows', 'move'], ['Shift', 'sprint (stamina)'], ['C', 'sneak: slow, quiet, hide behind barrels'], ['E', 'knock / steal (hold) / pickpocket (tap in the green) / hide'], ['F', 'pick a lock (night / empty house)'], ['WASD (grabbed)', 'press the arrows in order to wriggle free'], ['Q', 'smoke bomb'], ['T', 'talk: chat, charm, gift, insult'], ['P / Esc', 'pause'], ['M', 'mute']];
   L.forEach(([k, v], i) => { txt(k, x, y + i * 10, 5, '#f7d774'); txt(v, x + 64, y + i * 10, 5, '#ddd'); });
   ['Residents watch you. Steal when they look away.', 'Alarm = the Watch comes. Caught = jail.', 'Night: pick locks, sneak past sleepers.', 'Seen stealing = bounty +1 (max 5).',
     'Rich estates lie east through the forest.', 'Fences and thieves hide in the sewers. The Docks lie east.', 'The Deepwood lies north of the east road.'].forEach((t, i) => txt(t, x, y + L.length * 10 + 4 + i * 8, 4, '#bbb'));
@@ -6455,7 +6505,9 @@ function frame(now) {
     for (const f of fences) if (f.bubble) { f.bubble.t -= dt; if (f.bubble.t <= 0) f.bubble = null; }
     for (const mm of msgs) mm.t -= dt * 0.3;
   } else {
-    if (state === 'play' && hit('tab')) { if (paused && pauseView === 'map') { paused = false; pauseView = null; } else { paused = true; pauseView = 'map'; mapPan = null; } }
+    if (state === 'play' && (hit('j') || hit('i')) && !(online && online.typing)) { const v = pressed.has('j') ? 'journal' : 'sack'; if (paused && pauseView === v) { paused = false; pauseView = null; } else { paused = true; pauseView = v; } }
+    else if (paused && (pauseView === 'journal' || pauseView === 'sack')) { if (hit('escape') || hit('p')) { paused = false; pauseView = null; } }
+    else if (state === 'play' && hit('tab')) { if (paused && pauseView === 'map') { paused = false; pauseView = null; } else { paused = true; pauseView = 'map'; mapPan = null; } }
     else if (paused && pauseView === 'map') { if (hit('escape') || hit('p')) { paused = false; pauseView = null; } if (held('arrowleft') || held('a')) mapPan = (mapPan ?? mapCenter()) - 3; if (held('arrowright') || held('d')) mapPan = (mapPan ?? mapCenter()) + 3; }
     else if (paused && pauseView === 'history') { if (hit('n') || hit('escape') || hit('p')) pauseView = null; if (hit('arrowup') || hit('w')) histScroll += 3; if (hit('arrowdown') || hit('s')) histScroll = Math.max(0, histScroll - 3); }
     else if (hit('p') || (hit('escape') && player.state !== 'picking' && !online.chat)) { paused = !paused; pauseView = null; }
@@ -6484,7 +6536,7 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => {});
 
 // debug / test hook
 window.__game = { get player() { return player; }, get guards() { return guards; }, houses, maps, fences, get state() { return state; }, set state(v) { state = v; },
-  get wanted() { return wanted; }, set wanted(v) { wanted = v; }, get rep() { return rep; }, get msgLog() { return msgLog; }, online, onlinePeers, onlineChat, sendQuick, updateOnline, get onlineUI() { return onlineUI; }, startBalloon, landBalloon, readFortune, get fortune() { return fortune; }, FAIR, get mapPan() { return mapPan; }, arriveOnIsland, PRISON_SHIP, TUNNEL_MAP, DRAIN_MAP, searchlights, cycleDifficulty, DF, guardRange, heatTime, get islandCount() { return islandCount; }, set islandCount(v) { islandCount = v; }, sendToIsland, leaveIsland, islandAllowed, get island() { return island; }, ISL, ISLAND_MAP, isShipMap, startCrossing, DOCKS, WATCH_SKINS, CITIZEN_SKINS, roleAch, roleSkinOpen, wardrobeTab, get CITIZEN_SHEET() { return CITIZEN_SHEET; }, get WATCH_SHEET() { return WATCH_SHEET; }, get paused() { return paused; }, ACH, openWardrobe, get wardrobe() { return wardrobe; }, skinUnlocked, SKIN_AT, shoreDepthAt: u => shoreDepth(u, 0, 71), startVoyage, endVoyage, get voyage() { return voyage; }, shipNPCs, drawTree, persona, startConvo, buildConvo, overheard, allResidents, playerSheets: () => [PLAYER_SHEET, PLAYER_CROUCH], jailNPCs, buy, startNpcWagon, startCuff, tackle, cuffRobber, wagonRoute, goodWork, rankTitle, payFor, startWagon, get wagon() { return wagon; }, pickMark, onlineEv, sendEv, arrestRobber, robberSlips, makePost, onPost, toMainMenu, openCase, get homeIdx() { return homeIdx; }, robTake, resolveKnock, watchAlert, thiefSpotted, get career() { return career; }, takeJob, joinWatch, quitCareer, updateCareer, finishTask, jailRobber, shiftWindow, jobSpots, calledOut, theftDiscovered, get stash() { return stash; }, chatClose, enterHouse, CITY, inCity, rideCarriage, get townPick() { return townPick; }, hide, updateCloset, closetFound, cloud, encodeSave, decodeSave, exportCode, importCode, loadSave, autosave, readResume, resumeGame, snapshot, setMode, multi, syncWorldClock, get clockRate() { return clockRate; }, questTargets, get job() { return job; }, set job(v) { job = v; }, startPocket, pocketTap, newWriggle, openChatBox, sendText, get pauseView() { return pauseView; }, rats, get up() { return up; }, disguised, shrooms, woodsSpots, get treasure() { return treasure; }, set treasure(v) { treasure = v; }, digTreasure, wildCatch, startRaid, runOutOfTown, get heist() { return heist; },  behindCover, canSee, coverNear, get contest() { return contest; }, get stash() { return stash; }, startContest, endContest, get halfBounty() { return halfBounty; }, pocketTarget, yards, yardDogs, isRaining, set rep(v) { rep = v; }, get heist() { return heist; }, get exiled() { return exiled; }, offerHeist, failHeist, offerRedemption, get bankBal() { return bankBal; }, get evidence() { return evidence; }, enterWatchHouse, freeThief, bankBell, get escort() { return escort; }, rescuePlayer, get job() { return job; }, rankName, finishSteal, burgle, thieves, manholes, canSave, enterSewer, climbUp, thiefSpotted, isSolid, estates, openSteward, onGrounds, openShop, shopBuy, get shopMenu() { return shopMenu; }, CATALOG, sleepInRoom, get profile() { return profile; }, unlock, stat, ACH, SKINS: THIEF_SKINS, applySkin, get toasts() { return toasts; }, get chat() { return chat; }, chatOpen, chatOptions, writeSlot, loadSlot, readSlot, openSaves, vendors, pets, isMarketDay, dayInfo, NEXT, get bounty() { return bounty; }, set bounty(v) { bounty = v; }, get gold() { return gold; }, set gold(v) { gold = v; }, startGame, knock, raiseAlarm, arrest, grab, keys, pressed, get escort() { return escort; }, get gameTime() { return gameTime; }, set gameTime(v) { gameTime = v; },
+  get wanted() { return wanted; }, set wanted(v) { wanted = v; }, get rep() { return rep; }, get msgLog() { return msgLog; }, online, onlinePeers, onlineChat, sendQuick, updateOnline, get onlineUI() { return onlineUI; }, journalLines, startBalloon, landBalloon, readFortune, get fortune() { return fortune; }, FAIR, get mapPan() { return mapPan; }, arriveOnIsland, PRISON_SHIP, TUNNEL_MAP, DRAIN_MAP, searchlights, cycleDifficulty, DF, guardRange, heatTime, get islandCount() { return islandCount; }, set islandCount(v) { islandCount = v; }, sendToIsland, leaveIsland, islandAllowed, get island() { return island; }, ISL, ISLAND_MAP, isShipMap, startCrossing, DOCKS, WATCH_SKINS, CITIZEN_SKINS, roleAch, roleSkinOpen, wardrobeTab, get CITIZEN_SHEET() { return CITIZEN_SHEET; }, get WATCH_SHEET() { return WATCH_SHEET; }, get paused() { return paused; }, ACH, openWardrobe, get wardrobe() { return wardrobe; }, skinUnlocked, SKIN_AT, shoreDepthAt: u => shoreDepth(u, 0, 71), startVoyage, endVoyage, get voyage() { return voyage; }, shipNPCs, drawTree, persona, startConvo, buildConvo, overheard, allResidents, playerSheets: () => [PLAYER_SHEET, PLAYER_CROUCH], jailNPCs, buy, startNpcWagon, startCuff, tackle, cuffRobber, wagonRoute, goodWork, rankTitle, payFor, startWagon, get wagon() { return wagon; }, pickMark, onlineEv, sendEv, arrestRobber, robberSlips, makePost, onPost, toMainMenu, openCase, get homeIdx() { return homeIdx; }, robTake, resolveKnock, watchAlert, thiefSpotted, get career() { return career; }, takeJob, joinWatch, quitCareer, updateCareer, finishTask, jailRobber, shiftWindow, jobSpots, calledOut, theftDiscovered, get stash() { return stash; }, chatClose, enterHouse, CITY, inCity, rideCarriage, get townPick() { return townPick; }, hide, updateCloset, closetFound, cloud, encodeSave, decodeSave, exportCode, importCode, loadSave, autosave, readResume, resumeGame, snapshot, setMode, multi, syncWorldClock, get clockRate() { return clockRate; }, questTargets, get job() { return job; }, set job(v) { job = v; }, startPocket, pocketTap, newWriggle, openChatBox, sendText, get pauseView() { return pauseView; }, rats, get up() { return up; }, disguised, shrooms, woodsSpots, get treasure() { return treasure; }, set treasure(v) { treasure = v; }, digTreasure, wildCatch, startRaid, runOutOfTown, get heist() { return heist; },  behindCover, canSee, coverNear, get contest() { return contest; }, get stash() { return stash; }, startContest, endContest, get halfBounty() { return halfBounty; }, pocketTarget, yards, yardDogs, isRaining, set rep(v) { rep = v; }, get heist() { return heist; }, get exiled() { return exiled; }, offerHeist, failHeist, offerRedemption, get bankBal() { return bankBal; }, get evidence() { return evidence; }, enterWatchHouse, freeThief, bankBell, get escort() { return escort; }, rescuePlayer, get job() { return job; }, rankName, finishSteal, burgle, thieves, manholes, canSave, enterSewer, climbUp, thiefSpotted, isSolid, estates, openSteward, onGrounds, openShop, shopBuy, get shopMenu() { return shopMenu; }, CATALOG, sleepInRoom, get profile() { return profile; }, unlock, stat, ACH, SKINS: THIEF_SKINS, applySkin, get toasts() { return toasts; }, get chat() { return chat; }, chatOpen, chatOptions, writeSlot, loadSlot, readSlot, openSaves, vendors, pets, isMarketDay, dayInfo, NEXT, get bounty() { return bounty; }, set bounty(v) { bounty = v; }, get gold() { return gold; }, set gold(v) { gold = v; }, startGame, knock, raiseAlarm, arrest, grab, keys, pressed, get escort() { return escort; }, get gameTime() { return gameTime; }, set gameTime(v) { gameTime = v; },
   sim(sec) { for (let i = 0; i < sec * 60; i++) { updateWorld(1 / 60); pressed.clear(); } updateCamera(null, player.map, player.x, player.y - 8); } };
 </script>
 </body>
