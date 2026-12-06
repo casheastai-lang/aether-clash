@@ -5370,7 +5370,8 @@ function drawOcean(m, cx, cy) {
   F(ctx, cx - 2, cy - 2, VW + 4, VH + 4, OCEAN.base);
   const y0 = Math.floor(cy / TS) - 1, y1 = Math.ceil((cy + VH) / TS) + 1, w = Math.min(2048, VW + 32);
   for (let ty = y0; ty <= y1; ty++) OCEAN.layers.forEach(([ry, sp], i) => {
-    const row = ry + ((((ty * 7 + i * 3) % 3) + 3) % 3) - 1, phase = ((t * sp + ty * 11 + i * 7) % P + P) % P, sx = (((cx - 8 - phase) % P) + P) % P;
+    const still = m.key === 'island', drift = still ? Math.sin(t * 0.55 + ty * 0.9 + i * 2.1) * 5 : t * sp; // around the island the sea only sways in place; from a ship it streams past
+    const row = ry + ((((ty * 7 + i * 3) % 3) + 3) % 3) - 1, phase = ((drift + ty * 11 + i * 7) % P + P) % P, sx = (((cx - 8 - phase) % P) + P) % P;
     ctx.drawImage(OCEAN.strips[i], sx, 0, w, 1, cx - 8, ty * TS + row, w, 1);
   });
   for (let k = 0; k < 14; k++) { const gx = cx + hash(k, Math.floor(t * 1.5), 1) * VW, gy = cy + hash(k, Math.floor(t * 1.5), 2) * VH; F(ctx, Math.round(gx), Math.round(gy), 2, 1, '#d8f0ff'); } // glints
@@ -5378,6 +5379,7 @@ function drawOcean(m, cx, cy) {
 function drawFoam(m) { // white water where the hull cuts the sea
   if (!m.foam) { m.foam = []; for (let y = 1; y < m.h - 1; y++) for (let x = 1; x < m.w - 1; x++) if (m.tiles[y * m.w + x] === T.OCEAN && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => m.key !== 'island' ? m.tiles[(y + dy) * m.w + x + dx] === T.RAIL : m.ground[(y + dy) * m.w + x + dx] !== T.OCEAN)) m.foam.push({ x, y }); }
   const t = gameTime;
+  if (m.key === 'island') { for (const { x, y } of m.foam) for (const fy of [3, 9]) { const w = Math.round(Math.sin(t * 1.4 + x * 0.8 + y * 1.3 + fy) * 2.5), ox = x * TS, oy = y * TS; F(ctx, ox + 4 + w, oy + fy, 7, 1, '#e8f4ff'); F(ctx, ox + 6 - w, oy + fy + 3, 4, 1, '#b8d8f0'); } return; } // surf lapping at the beach
   for (const { x, y } of m.foam) for (const fy of [2, 7, 12]) { const ph = ((t * 46 + fy * 13 + x * 5) % 20 + 20) % 20, ox = x * TS, oy = y * TS; F(ctx, ox + 16 - Math.floor(ph), oy + fy, 5, 1, '#e8f4ff'); F(ctx, ox + 16 - Math.floor((ph + 10) % 20), oy + fy + 2, 3, 1, '#b8d8f0'); }
 }
 // Scenery is painted once per 256px chunk and cached, then just copied each frame; only the surf moves.
